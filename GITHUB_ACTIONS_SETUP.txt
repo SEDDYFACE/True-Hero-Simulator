@@ -1,0 +1,28 @@
+# True Hero Simulator - GitHub Actions 自動ビルド
+
+このプロジェクトには、GitHub ActionsでGodot 4.6.1のWeb版を自動エクスポートし、
+コードひろば向けのJSON分割ファイルとCloud対応HTMLを生成する設定が含まれています。
+
+## GitHubへの配置
+
+1. このフォルダ内のファイル（`project.godot` がある階層）をGitHubリポジトリのルートへアップロードします。
+2. ブランチ名は `main` または `master` にします。
+3. `.github/workflows/build-codehiroba.yml` と `packaging/`、`tools/` も一緒に登録します。
+4. GitHubの `Actions` タブを開き、`Build Code Hiroba package` を選び、`Run workflow` を押します。
+   `.gd` 等を `main` / `master` に push した場合も自動実行されます。
+5. 実行が成功したら、実行結果の `Artifacts` から `True-Hero-Simulator-CodeHiroba` をダウンロードします。
+6. ZIPを展開すると、`game-codehiroba.html` と `game-*-XX-of-YY.json` が入っています。
+   これらをコードひろばの同じ投稿に添付してください。
+
+## 重要
+
+- 元プロジェクトはGodot 4.6系向けです。ワークフローはGodot 4.6.1-stableと同版のWebエクスポートテンプレートを使います。
+- `WakaTime` エディタープラグインは、GitHub ActionsでAPIキー入力画面を出さないよう、CIの作業領域内だけ一時的に無効化します。リポジトリのファイル自体は変更されません。
+- JSONは従来と同じ `codehiroba-godot-binary-chunk-v1`、gzip + Base64形式、1チャンク4,500,000文字で出力します。
+- Cloudのランキング設定は、コードひろばの投稿ページで「小さいほど良い」にしてください。
+- Actionsの成功は「エクスポートとパッケージ生成の成功」を意味し、実際のコードひろばプレビューでの動作確認は別途必要です。
+
+## 失敗した場合
+
+GitHubのActions実行を開いて、赤い×が付いたステップのログを確認してください。
+Godotのバージョンやexport templateのダウンロードに失敗した場合は、そのログを共有してください。

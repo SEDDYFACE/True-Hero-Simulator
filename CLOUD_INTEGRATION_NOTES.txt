@@ -1,0 +1,17 @@
+True Hero Simulator - コードひろば Cloud連携パッチ
+
+変更したファイル
+- scripts/battle.gd
+
+変更内容
+1. Godot Webエクスポート時だけ JavaScriptBridge.eval() を使う共通関数を追加。
+2. ゲーム開始時に window.thRunStart() を呼び出す。
+3. damage() で被ダメージ累計を更新した直後に window.thReportDamage(totalDamageTaken) を呼び出す。
+4. 致死ダメージも totalDamageTaken に加算する。元コードでは致死ダメージの分だけ累計から漏れていた。
+5. death() の冒頭で window.thGameOver(totalDamageTaken) を一度だけ呼び出す。死亡アニメーション後の自動リスタートより前に送信する。
+
+重要
+- このZIPはGodot編集用プロジェクトのソースを修正したもの。Cloud対応HTMLやWeb公開用の分割JSON/WASM/PCKは含めていない。
+- Cloud対応HTML（window.thRunStart / thReportDamage / thGameOverを定義したもの）と組み合わせる必要がある。
+- Godot 4.6でプロジェクトを開き、Webプリセットで再エクスポートすること。再エクスポート後は新しいWASM/PCKをコードひろば用の分割JSONに作り直す必要がある。古いJSONを使い回さないこと。
+- この環境にはGodot実行ファイルがないため、Godotエディタ上でのインポート・実行・Webエクスポート試験は実施していない。
