@@ -1562,11 +1562,27 @@ region_enabled = true
 region_rect = Rect2(8, 212, 110, 42)
 
 [node name="Mercy" type="Sprite2D" parent="." unique_id=1079523305]
-position = Vector2(555, 453)
+position = Vector2(530, 453)
 scale = Vector2(1, 1.0000005)
 texture = ExtResource("3_p1qf1")
 region_enabled = true
 region_rect = Rect2(8, 313, 110, 42)
+
+[node name="RankButton" type="Button" parent="." unique_id=1902186401]
+mouse_default_cursor_shape = 2
+focus_mode = 0
+offset_left = 588.0
+offset_top = 432.0
+offset_right = 640.0
+offset_bottom = 474.0
+flat = true
+theme_override_colors/font_color = Color(1, 1, 0, 1)
+theme_override_colors/font_hover_color = Color(1, 0.65, 0, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.65, 0, 1)
+theme_override_fonts/font = ExtResource("14_dd63g")
+theme_override_font_sizes/font_size = 11
+text = "RANK"
+alignment = 1
 
 [node name="InfoBar" type="Node" parent="." unique_id=2092922539]
 
