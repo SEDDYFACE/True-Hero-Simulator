@@ -9,7 +9,7 @@ var totalDamageTaken := 0
 var totalDamageHealed := 0
 
 # Cloudへのゲーム終了通知が二重送信されないようにする
-var cloudGameOverSent := false
+var cloudClearScoreSent := false
 
 var selectedVOffset = 47
 var fightVOffset = 111
@@ -215,7 +215,7 @@ func setBoxPos(trans: Vector4) -> Signal:
 	
 func death() -> void:
 	paused = true
-	_cloud_finish_run()
+	# 死亡時はCloudにスコアを送信しない（未クリアのため）。
 	AudioServer.set_bus_mute(1, true)
 	$BlackOut.visible = true
 	$Soul/GreenSoul.visible = false
@@ -342,16 +342,17 @@ func _cloud_eval(js_code: String) -> void:
 		JavaScriptBridge.eval(js_code, true)
 
 func _cloud_run_start() -> void:
-	cloudGameOverSent = false
+	cloudClearScoreSent = false
 	_cloud_eval("if (typeof window.thRunStart === 'function') { window.thRunStart(); }")
 
 func _cloud_report_damage() -> void:
 	_cloud_eval("if (typeof window.thReportDamage === 'function') { window.thReportDamage(%d); }" % totalDamageTaken)
 
-func _cloud_finish_run() -> void:
-	if cloudGameOverSent:
+func _cloud_submit_clear_score() -> void:
+	# ボス撃破時だけ呼び出す。死亡・途中終了では送信しない。
+	if cloudClearScoreSent:
 		return
-	cloudGameOverSent = true
+	cloudClearScoreSent = true
 	_cloud_eval("if (typeof window.thGameOver === 'function') { window.thGameOver(%d); }" % totalDamageTaken)
 
 # Called when the node enters the scene tree for the first time.
@@ -948,6 +949,8 @@ func _process(delta: float) -> void:
 				$HealthBar/DamageNumbers.text = str(roundi(damage))
 				enemyHealth -= damage
 				if enemyHealth <= 0:
+					# Undyne撃破＝クリア確定。クリアしたランだけCloudに登録する。
+					_cloud_submit_clear_score()
 					$Undyne/OtherAnimations.stop()
 					$Undyne/BodyAnimation.play("ohno")
 					AudioServer.set_bus_mute(1, true)
