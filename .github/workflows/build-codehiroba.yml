@@ -1,0 +1,82 @@
+name: Build Code Hiroba package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "**/*.gd"
+      - "**/*.tscn"
+      - "**/*.tres"
+      - "**/*.png"
+      - "**/*.jpg"
+      - "**/*.jpeg"
+      - "**/*.wav"
+      - "**/*.ogg"
+      - "**/*.mp3"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "packaging/**"
+      - "tools/**"
+      - ".github/workflows/build-codehiroba.yml"
+
+permissions:
+  contents: read
+
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.6.1 and Web export templates
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.6.1-stable
+          csharp: false
+          export-templates: true
+
+      - name: Disable interactive WakaTime editor plugin in CI
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.godot")
+          s = p.read_text(encoding="utf-8")
+          s = s.replace(
+              'enabled=PackedStringArray("res://addons/wakatime/plugin.cfg")',
+              'enabled=PackedStringArray()'
+          )
+          p.write_text(s, encoding="utf-8")
+          PY
+
+      - name: Import Godot project resources
+        run: godot --headless --editor --path . --import --quit
+
+      - name: Export Web build
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/game.html
+
+      - name: Convert WASM/PCK to Code Hiroba JSON chunks and build Cloud HTML
+        run: |
+          python3 tools/package_codehiroba.py \
+            --web-dir build/web \
+            --template packaging/cloud-codehiroba-template.html \
+            --out-dir build/codehiroba
+
+      - name: Create upload ZIP
+        run: |
+          cd build/codehiroba
+          zip -9 ../True-Hero-Simulator-CodeHiroba.zip game-codehiroba.html *.json
+
+      - name: Upload Code Hiroba package
+        uses: actions/upload-artifact@v4
+        with:
+          name: True-Hero-Simulator-CodeHiroba
+          path: build/True-Hero-Simulator-CodeHiroba.zip
+          if-no-files-found: error
+          retention-days: 14
