@@ -88,14 +88,16 @@ body { color: white; background: black; overflow: hidden; touch-action: none; }
  * True Hero Simulator × コードひろば Cloud 連携
  *   スコア = 1ランの「敵から受けた総ダメージ」（小さいほど良い）
  *   ゲーム側（Godot / JavaScriptBridge）から呼ぶ関数:
- *     window.thRunStart()          : ラン開始（任意。累計を0に戻す）
- *     window.thReportDamage(total) : 累計被ダメージの更新（任意タイミング）
- *     window.thGameOver(total?)    : リザルト確定 → Cloudへ登録
+ *     window.thRunStart()          : ラン開始（累計を0に戻す）
+ *     window.thReportDamage(total) : 累計被ダメージを保持
+ *     window.thGameOver(total?)    : クリア確定 → Cloudへ登録
+ *     window.thToggleRanking()     : ランキング表示の開閉
+ *     window.thCloseRanking()      : ランキングを閉じる
  * ============================================================ */
 (function () {
   "use strict";
 
-  var state = { damage: null, submitting: false, cloudAvailable: null };
+  var state = { damage: null, submitting: false };
   var els = {};
 
   function fmt(n) {
@@ -108,85 +110,44 @@ body { color: white; background: black; overflow: hidden; touch-action: none; }
     });
   }
 
+  // 画面上にはランキングパネルだけを用意する。
+  // 被ダメージ・ベスト表示・送信結果トーストは表示しない。
   function ensureUI() {
-    if (els.box) return;
+    if (els.panel) return;
+
     var style = document.createElement("style");
     style.textContent = [
-      "#th-cloud { position: fixed; left: 10px; bottom: 10px; z-index: 2147483000; font: 12px/1.6 system-ui, sans-serif; color: #eee; }",
-      "#th-cloud-main { display: inline-flex; align-items: center; gap: 8px; background: rgba(20,20,28,.72); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 4px 10px; }",
-      "#th-cloud button { font: inherit; color: #eee; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 6px; padding: 1px 8px; cursor: pointer; }",
-      "#th-cloud button:hover { background: rgba(255,255,255,.22); }",
-      "#th-cloud-live { margin-top: 2px; display: none; background: rgba(20,20,28,.6); border-radius: 6px; padding: 1px 8px; color: #9fd8ff; }",
-      "#th-toast { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 2147483001; background: rgba(15,15,22,.92); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 8px 14px; font: 13px/1.5 system-ui, sans-serif; color: #fff; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 86vw; }",
-      "#th-toast.show { opacity: 1; }",
-      "#th-rank-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 2147483002; width: min(380px, 86vw); max-height: 70vh; overflow: auto; background: #1d1d27; border: 1px solid #4a4a5e; border-radius: 10px; color: #eee; font: 13px/1.6 system-ui, sans-serif; box-shadow: 0 8px 30px rgba(0,0,0,.6); display: none; }",
+      "#th-rank-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 2147483002; width: min(380px, 86vw); max-height: 70vh; overflow: auto; background: #080808; border: 2px solid #f5f5f5; border-radius: 0; color: #fff; font: 14px/1.6 monospace; box-shadow: 0 8px 30px rgba(0,0,0,.65); display: none; }",
       "#th-rank-panel.on { display: block; }",
-      "#th-rank-panel .hd { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid #3a3a4e; font-weight: bold; }",
-      "#th-rank-panel .row { display: flex; gap: 8px; padding: 4px 12px; }",
-      "#th-rank-panel .row.me { background: rgba(120,170,255,.15); }",
-      "#th-rank-panel .rk { width: 2.2em; text-align: right; color: #9fd8ff; }",
+      "#th-rank-panel .hd { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-bottom: 1px solid #777; font-weight: bold; }",
+      "#th-rank-panel button { font: inherit; color: #fff; background: transparent; border: 1px solid #aaa; border-radius: 0; padding: 1px 8px; cursor: pointer; }",
+      "#th-rank-panel button:hover { color: #ffff00; border-color: #ffff00; }",
+      "#th-rank-panel .row { display: flex; gap: 10px; padding: 5px 12px; }",
+      "#th-rank-panel .rk { width: 2.2em; text-align: right; color: #ffff00; }",
       "#th-rank-panel .sc { margin-left: auto; }",
-      "#th-rank-panel .empty { padding: 12px; color: #aaa; }"
+      "#th-rank-panel .empty { padding: 12px; color: #bbb; }"
     ].join("\n");
     document.head.appendChild(style);
-
-    els.toast = document.createElement("div");
-    els.toast.id = "th-toast";
-    document.body.appendChild(els.toast);
-
-    els.box = document.createElement("div");
-    els.box.id = "th-cloud";
-    els.box.innerHTML =
-      '<span id="th-cloud-main">☁ ベスト: <span id="th-best">…</span> <button id="th-rank-btn" type="button">ランキング</button></span>' +
-      '<br><span id="th-cloud-live"></span>';
-    document.body.appendChild(els.box);
-    els.best = els.box.querySelector("#th-best");
-    els.live = els.box.querySelector("#th-cloud-live");
 
     els.panel = document.createElement("div");
     els.panel.id = "th-rank-panel";
     els.panel.innerHTML =
-      '<div class="hd"><span>☁ ランキング（被ダメージ 少ない順）</span><button id="th-rank-close" type="button">×</button></div>' +
+      '<div class="hd"><span>RANKING - 被ダメージ（少ない順）</span><button id="th-rank-close" type="button">×</button></div>' +
       '<div id="th-rank-body"><div class="empty">読込中…</div></div>';
     document.body.appendChild(els.panel);
     els.rankBody = els.panel.querySelector("#th-rank-body");
-    els.panel.querySelector("#th-rank-close").addEventListener("click", function () { els.panel.classList.remove("on"); });
-    els.box.querySelector("#th-rank-btn").addEventListener("click", toggleRanking);
-
-    refreshBest();
-  }
-
-  function toast(msg) {
-    ensureUI();
-    els.toast.textContent = msg;
-    els.toast.classList.add("show");
-    clearTimeout(toast.t);
-    toast.t = setTimeout(function () { els.toast.classList.remove("show"); }, 4000);
-  }
-
-  function updateLive() {
-    if (!els.live) return;
-    if (state.damage === null) { els.live.style.display = "none"; return; }
-    els.live.style.display = "inline-block";
-    els.live.textContent = "被ダメージ: " + fmt(state.damage);
-  }
-
-  async function refreshBest() {
-    try {
-      var mine = await Cloud.mine();
-      state.cloudAvailable = true;
-      els.best.textContent = (mine && typeof mine.score === "number") ? fmt(mine.score) : "なし";
-    } catch (e) {
-      if (state.cloudAvailable === null) state.cloudAvailable = false;
-      els.best.textContent = "—";
-    }
+    els.panel.querySelector("#th-rank-close").addEventListener("click", function () {
+      els.panel.classList.remove("on");
+    });
   }
 
   async function toggleRanking() {
+    ensureUI();
     if (els.panel.classList.contains("on")) {
       els.panel.classList.remove("on");
       return;
     }
+
     els.panel.classList.add("on");
     els.rankBody.innerHTML = '<div class="empty">読込中…</div>';
     try {
@@ -210,32 +171,15 @@ body { color: white; background: black; overflow: hidden; touch-action: none; }
     if (state.submitting) return;
     state.submitting = true;
     try {
-      var me = null;
-      try {
-        me = await Cloud.me();
-        state.cloudAvailable = true;
-      } catch (e) {
-        state.cloudAvailable = false;
-      }
-      if (state.cloudAvailable === false) {
-        toast("☁ Cloudはコードひろばのプレビュー内でのみ動作します");
-        return;
-      }
+      var me = await Cloud.me();
       if (!me || !me.username) {
-        toast("☁ ログインしていないため、スコアは記録されませんでした");
+        console.info("Cloud score skipped: user is not logged in.");
         return;
       }
-      var res = await Cloud.submit(score);
-      if (res && res.saved) {
-        toast("☁ 自己ベスト更新！ 被ダメージ " + fmt(res.best));
-      } else if (res && typeof res.best === "number") {
-        toast("☁ 被ダメージ " + fmt(score) + " ／ ベスト " + fmt(res.best) + " は更新されず");
-      } else {
-        toast("☁ 送信しました");
-      }
-      refreshBest();
+      await Cloud.submit(score);
     } catch (e) {
-      toast("☁ Cloud エラー: " + ((e && e.message) || e));
+      // ゲーム画面には通知を重ねず、詳細は開発者コンソールにのみ記録する。
+      console.warn("Cloud score submission failed:", e);
     } finally {
       state.submitting = false;
     }
@@ -245,26 +189,30 @@ body { color: white; background: black; overflow: hidden; touch-action: none; }
 
   window.thRunStart = function () {
     state.damage = 0;
-    ensureUI();
-    updateLive();
   };
 
   window.thReportDamage = function (total) {
     var v = Number(total);
     if (!isFinite(v) || v < 0) return;
     state.damage = v;
-    ensureUI();
-    updateLive();
   };
 
   window.thGameOver = function (total) {
     var v = Number(total);
     if (total !== undefined && total !== null && isFinite(v) && v >= 0) state.damage = v;
     if (state.damage === null) {
-      toast("☁ スコア（被ダメージ）を受け取れていません（ゲーム側の連携を確認してください）");
+      console.warn("Cloud score skipped: no damage total was received.");
       return;
     }
     submitScore(state.damage);
+  };
+
+  // Godot内のRANKボタンから呼び出す公開関数。
+  window.thToggleRanking = function () {
+    return toggleRanking();
+  };
+  window.thCloseRanking = function () {
+    if (els.panel) els.panel.classList.remove("on");
   };
 
   ensureUI();
