@@ -21,7 +21,7 @@ var soulY = 453
 var fightXSoul = 48
 var actXSoul = 201
 var itemXSoul = 361
-var mercyXSoul = 516
+var mercyXSoul = 491
 
 var optionPoses = [
 	Vector2(72.0, 286.0), Vector2(312, 286.0),
@@ -33,6 +33,8 @@ var fightNode: Sprite2D
 var actNode: Sprite2D
 var itemNode: Sprite2D
 var mercyNode: Sprite2D
+var rankButton: Button
+var hasStartedRun := false
 
 var selectedButton = 0;
 
@@ -355,6 +357,15 @@ func _cloud_submit_clear_score() -> void:
 	cloudClearScoreSent = true
 	_cloud_eval("if (typeof window.thGameOver === 'function') { window.thGameOver(%d); }" % totalDamageTaken)
 
+func _open_cloud_ranking() -> void:
+	# RANKはゲーム開始前の最初のメニュー画面でのみ利用できる。
+	if hasStartedRun:
+		return
+	_cloud_eval("if (typeof window.thToggleRanking === 'function') { window.thToggleRanking(); }")
+
+func _close_cloud_ranking() -> void:
+	_cloud_eval("if (typeof window.thCloseRanking === 'function') { window.thCloseRanking(); }")
+
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	redSoulTexture.load_path = "res://.godot/imported/red_soul_normal.png-4f89669b8b9113871863587930ef3923.ctex"
@@ -376,6 +387,9 @@ func _ready() -> void:
 	actNode = get_node("Act")
 	itemNode = get_node("Item")
 	mercyNode = get_node("Mercy")
+	rankButton = get_node("RankButton")
+	rankButton.pressed.connect(_open_cloud_ranking)
+	rankButton.visible = true
 	
 	undyneAnimationNode = get_node("Undyne/BodyAnimation")
 	undyneEyeAnimationNode = get_node("Undyne/EyeGlintAnimation")
@@ -856,6 +870,13 @@ func attack() -> void:
 	return
 
 func _process(delta: float) -> void:
+	# 最初のコマンド選択をもってゲーム開始とし、以後のプレイヤーターン／敵ターンでは表示しない。
+	if not hasStartedRun and menuMode != MenuMode.OPTION_MODE:
+		hasStartedRun = true
+		rankButton.visible = false
+		_close_cloud_ranking()
+	if is_instance_valid(rankButton):
+		rankButton.visible = not hasStartedRun and menuMode == MenuMode.OPTION_MODE
 	if paused:
 		return
 	if Input.is_action_just_pressed("godmod"):
